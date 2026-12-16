@@ -19,6 +19,12 @@ If `~/.config/context-kit/config` does not exist:
   git exclude** (these never get committed in any repo on this machine; teammates are not affected), copies the kit to
   `~/.config/context-kit/`, and (Antigravity) installs its SessionStart hook, skills and a fallback rule in `~/.gemini/`.
 - After approval: `bash <ctx.sh> install --name <name>` (add `--no-antigravity` if not used). Show its output.
+- Offer **global rules for every agent** (optional): the user keeps one file, `~/.agents/AGENTS.md`, and
+  `bash <ctx.sh> rules sync` writes a copy where each installed agent reads its global instructions
+  (`~/.claude/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`), then keeps them current at every session start.
+  Claude needs one line `@AGENTS.md` at the top of `~/.claude/CLAUDE.md`. Existing hand-written files are never
+  overwritten: move their content into the source first (with the user), then `rules sync --force` (it backs them up).
+  `bash <ctx.sh> rules status` shows the state.
 
 ## 1. Inspect the project (read-only)
 - Look for: CLAUDE.md / CLAUDE.local.md / AGENTS.md / GEMINI.md, `docs/` or `Docs/`, README, ROADMAP/TODO, plan files,
@@ -26,6 +32,11 @@ If `~/.config/context-kit/config` does not exist:
 - Team or solo? Signs of a team repo: a remote, several authors (`git shortlog -sn --all | head`), shared docs written by others.
 - Already set up? (`bash <ctx.sh> status`): then this is a re-run; only report gaps.
 - A `STATE.md` without the `context-kit` marker belongs to something else: never touch it.
+- **Instruction file.** `AGENTS.md` is the cross-agent standard (Codex, Antigravity, Gemini CLI, Cursor, ... read it;
+  Claude Code reads it too, but only when no CLAUDE.md is present or CLAUDE.md imports it). The project's instruction
+  file is `AGENTS.md` if it exists, else `CLAUDE.md`. If both exist and CLAUDE.md has no `@AGENTS.md` line, Claude
+  ignores AGENTS.md: report it and offer the fix (first line `@AGENTS.md` in CLAUDE.md, Claude-only rules below it).
+  For a project with neither file, recommend `AGENTS.md` plus a CLAUDE.md containing just `@AGENTS.md`.
 
 ## 2. Propose, then wait for approval
 Recommend a layout and show a short table of what will be created:
@@ -40,8 +51,8 @@ Ask: anything that must not be touched?
 - Fill `STATE.md` with the **real current state** (from this conversation and the project's files): active work items
   with owner, tagged shared-section lines (`[<work name>]` or `[all]`). If there is no active work, keep the one line.
   Get the time with `date "+%Y-%m-%d %H:%M"`.
-- **docs layout only:** append the CLAUDE-block template to CLAUDE.md (between its markers), adding map rows only for files
-  that exist. Back up an existing file first (`<file>.bak-YYYYMMDD`) unless the project uses version control.
+- **docs layout only:** append the CLAUDE-block template to the project's instruction file (step 1: AGENTS.md if it
+  exists, else CLAUDE.md), between its markers, adding map rows only for files that exist. Back up an existing file first (`<file>.bak-YYYYMMDD`) unless the project uses version control.
 - Do **not** create DECISIONS, LESSONS, plans or logs yet; handoff creates them from the templates when needed.
 
 ## 4. Existing notes (only with approval)
