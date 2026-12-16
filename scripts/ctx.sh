@@ -5,7 +5,9 @@
 #   ctx.sh decline [project-dir]                      never offer setup for this folder again
 #   ctx.sh sync                                       refresh the shared copy (+ Antigravity skills) from the plugin
 #   ctx.sh status [project-dir]                       show what is configured
-# Config: ${XDG_CONFIG_HOME:-~/.config}/context-kit/config (KEY=VALUE: CTX_DIR, STALE_HOURS, ASK_NEW_PROJECTS).
+#   ctx.sh rules [sync [--force] [--quiet] | status | off]   one global rules file for every agent (see cmd_rules)
+# Config: ${XDG_CONFIG_HOME:-~/.config}/context-kit/config (KEY=VALUE: CTX_DIR, STALE_HOURS, ASK_NEW_PROJECTS,
+#         RULES_SYNC, RULES_SRC).
 
 set -u
 
@@ -221,11 +223,111 @@ cmd_status() {
   else echo "project:     no ledger in $root"; fi
 }
 
+# --- global rules: one source file, generated copies where each agent looks for its global instructions ---
+# Source: RULES_SRC (default ~/.agents/AGENTS.md). Optional per-agent additions next to it: claude.md, codex.md,
+# gemini.md (appended to that agent's copy only). Targets, written only when the agent is installed:
+#   claude: ~/.claude/AGENTS.md  (import it from ~/.claude/CLAUDE.md with a line "@AGENTS.md")
+#   codex:  $CODEX_HOME/AGENTS.md (default ~/.codex)
+#   gemini: ~/.gemini/AGENTS.md  (Antigravity and Gemini CLI)
+# A target is overwritten only if it is a generated copy that nobody edited since (checksum in rules.state).
+# A hand-written or hand-edited target is left alone with a warning; --force backs it up first, then replaces it.
+RULES_MARK="<!-- context-kit:rules"
+rules_src() { local s; s=$(conf RULES_SRC ""); s="${s/#\~/$HOME}"; to_unix "${s:-$HOME/.agents/AGENTS.md}"; }
+rules_targets() { # lines: <agent> <home dir> <target file>
+  local codex_home
+  codex_home=$(to_unix "${CODEX_HOME:-$HOME/.codex}")
+  printf 'claude %s %s\n' "$HOME/.claude" "$HOME/.claude/AGENTS.md"
+  printf 'codex %s %s\n' "$codex_home" "$codex_home/AGENTS.md"
+  printf 'gemini %s %s\n' "$GEMINI_HOME" "$GEMINI_HOME/AGENTS.md"
+}
+rules_sum() { cksum < "$1" | awk '{ print $1 "-" $2 }'; }
+rules_recorded() { sed -n "s|^$1 ||p" "$CONF_HOME/rules.state" 2>/dev/null | tail -n 1; }
+rules_record() { # rules_record <target> <sum>
+  local f="$CONF_HOME/rules.state"
+  mkdir -p "$CONF_HOME"; touch "$f"
+  grep -v "^$1 " "$f" > "$f.tmp.$$" 2>/dev/null; printf '%s %s\n' "$1" "$2" >> "$f.tmp.$$"; mv "$f.tmp.$$" "$f"
+}
+set_conf() { # set_conf <key> <value>
+  mkdir -p "$CONF_HOME"; touch "$CONF_HOME/config"
+  grep -v "^$1=" "$CONF_HOME/config" > "$CONF_HOME/config.tmp"; printf '%s=%s\n' "$1" "$2" >> "$CONF_HOME/config.tmp"
+  mv "$CONF_HOME/config.tmp" "$CONF_HOME/config"
+}
+
+cmd_rules_sync() {
+  local force=0 quiet=0
+  while [ $# -gt 0 ]; do
+    case "$1" in --force) force=1 ;; --quiet) quiet=1 ;; *) die "unknown option: $1" ;; esac
+    shift
+  done
+  local src; src=$(rules_src)
+  [ -f "$src" ] || die "no rules source: $src (create it, or set RULES_SRC in $CONF_HOME/config)"
+  [ "$(conf RULES_SYNC "")" = 1 ] || { set_conf RULES_SYNC 1; [ "$quiet" = 1 ] || echo "ctx: rules: automatic sync at session start turned on (off: ctx.sh rules off)"; }
+  local agent home target extra tmp new old rec status
+  tmp="$CONF_HOME/rules.tmp.$$"
+  rules_targets | while read -r agent home target; do
+    [ -d "$home" ] || continue
+    extra="$(dirname "$src")/$agent.md"
+    {
+      printf '%s generated from %s; edit that file, not this one. -->\n\n' "$RULES_MARK" "$(to_mixed "$src")"
+      cat "$src"
+      if [ -f "$extra" ]; then printf '\n\n'; cat "$extra"; fi
+    } > "$tmp"
+    new=$(rules_sum "$tmp")
+    # Antigravity drops rule files over 24,000 bytes; Codex reads at most 32 KiB.
+    [ "$(wc -c < "$tmp")" -gt 24000 ] && echo "ctx: rules: WARNING: the $agent copy is over 24,000 bytes; Antigravity and Codex may cut it. Keep the source short and link to details."
+    status=""
+    if [ -f "$target" ]; then
+      old=$(rules_sum "$target"); rec=$(rules_recorded "$target")
+      if [ "$old" = "$new" ]; then
+        rules_record "$target" "$new"; status="unchanged"
+      elif ! head -n 1 "$target" | grep -qF "$RULES_MARK" || [ "$old" != "$rec" ]; then
+        if [ "$force" = 1 ]; then
+          cp "$target" "$target.bak-$(date +%Y%m%d%H%M)"; status="replaced (backup: $(basename "$target").bak-*)"
+        else
+          echo "ctx: rules: WARNING: $(to_mixed "$target") was written or edited by hand; not touched. Move its content to $(to_mixed "$src") (or $(to_mixed "$extra")), then run: ctx.sh rules sync --force"
+          continue
+        fi
+      fi
+    fi
+    if [ "$status" != "unchanged" ]; then
+      cp "$tmp" "$target" && rules_record "$target" "$new"
+      [ -n "$status" ] || status="updated"
+    fi
+    [ "$quiet" = 1 ] || echo "ctx: rules: $agent -> $(to_mixed "$target") $status"
+  done
+  rm -f "$tmp"
+}
+
+cmd_rules_status() {
+  local src agent home target state
+  src=$(rules_src)
+  echo "rules source: $(to_mixed "$src") $([ -f "$src" ] && echo "(exists)" || echo "(missing)")  auto-sync: $([ "$(conf RULES_SYNC "")" = 1 ] && echo on || echo off)"
+  rules_targets | while read -r agent home target; do
+    if [ ! -d "$home" ]; then state="agent not installed"
+    elif [ ! -f "$target" ]; then state="missing"
+    elif ! head -n 1 "$target" | grep -qF "$RULES_MARK"; then state="hand-written (not managed)"
+    elif [ "$(rules_sum "$target")" != "$(rules_recorded "$target")" ]; then state="EDITED BY HAND since last sync"
+    elif [ -f "$src" ] && [ "$src" -nt "$target" ]; then state="managed, source is newer (sync pending)"
+    else state="managed, up to date"; fi
+    echo "  $agent: $(to_mixed "$target") - $state"
+  done
+}
+
+cmd_rules() {
+  case "${1:-status}" in
+    sync) shift; cmd_rules_sync "$@" ;;
+    status) cmd_rules_status ;;
+    off) set_conf RULES_SYNC 0; echo "ctx: rules: automatic sync turned off (generated files are kept)" ;;
+    *) die "usage: ctx.sh rules [sync [--force] [--quiet] | status | off]" ;;
+  esac
+}
+
 case "${1:-}" in
+  rules) shift; cmd_rules "$@" ;;
   install) shift; cmd_install "$@" ;;
   init) shift; cmd_init "$@" ;;
   decline) shift; cmd_decline "$@" ;;
   sync) cmd_sync ;;
   status) shift; cmd_status "$@" ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
