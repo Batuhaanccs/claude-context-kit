@@ -5,7 +5,7 @@ description: Set up the shared cross-session, cross-agent context system (contex
 
 # Context setup
 
-Works the same in every agent (Claude Code, Antigravity, ...). "Project root" = the workspace folder the session was
+Works the same in every agent (Claude Code, Codex, Antigravity, ...). "Project root" = the workspace folder the session was
 started in. Not this skill's directory, and not the shell's current directory after a `cd`.
 
 **Control script** `ctx.sh`: the shared copy is `~/.config/context-kit/scripts/ctx.sh`. If it does not exist yet, use the
