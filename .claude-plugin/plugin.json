@@ -1,6 +1,6 @@
 {
   "name": "context-kit",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Cross-session and cross-agent memory: a private shared ledger (handoff note, claims, per-agent handoff files, journal) injected at session start in Claude Code, Codex and Google Antigravity, plus handoff / resume / setup / hygiene skills. Inactive in projects without a ledger.",
   "author": {
     "name": "Batuhan Tunç"
