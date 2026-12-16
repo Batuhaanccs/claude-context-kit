@@ -101,6 +101,9 @@ say() { OUT="$OUT$*
 "; }
 emit() {
   [ -n "$OUT" ] || exit 0
+  # Control characters (e.g. a "\a" in a Windows path that some tool turned into BEL) make Antigravity reject the
+  # whole JSON and corrupt plain text: drop them. Tab and newline are kept.
+  OUT=$(printf '%s' "$OUT" | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'; printf x); OUT="${OUT%x}"
   if [ "$FORMAT" = "json" ]; then
     local esc
     esc=$(printf '%s' "$OUT" | awk 'BEGIN { ORS = "" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, ""); if (NR > 1) print "\\n"; print }')
