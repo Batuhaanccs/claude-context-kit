@@ -99,6 +99,28 @@ Antigravity installs the hook, the four skills (`~/.gemini/config/skills/`) and 
 
 Per project: `ctx.sh init` (private) or `ctx.sh init --docs`; `ctx.sh status` shows what is configured.
 
+### Global rules for every agent (optional)
+Keep your personal rules in one file, `~/.agents/AGENTS.md`, and let context-kit put a copy where each installed agent
+reads its global instructions:
+
+| Agent | Copy | How it is loaded |
+|---|---|---|
+| Claude Code | `~/.claude/AGENTS.md` | add `@AGENTS.md` as the first line of `~/.claude/CLAUDE.md`; Claude-only rules go below it |
+| Codex | `~/.codex/AGENTS.md` (or `$CODEX_HOME`) | read natively |
+| Antigravity / Gemini | `~/.gemini/AGENTS.md` | read natively by Antigravity (rules are cumulative with `GEMINI.md`) |
+
+```bash
+bash ~/.config/context-kit/scripts/ctx.sh rules sync     # first run; also turns on auto-sync
+bash ~/.config/context-kit/scripts/ctx.sh rules status   # what is managed, edited by hand or pending
+```
+- Agent-only additions: `~/.agents/codex.md`, `~/.agents/gemini.md` (or `claude.md`) are appended to that agent's copy only.
+- After the first run, the session-start hook of any agent regenerates the copies when the source is newer.
+- Copies start with a `context-kit:rules` marker. A copy that was written or edited by hand is never overwritten: the
+  sync warns instead; `rules sync --force` backs it up and replaces it. `rules off` stops auto-sync and keeps the files.
+- Keep the source short (Antigravity drops rule files over 24,000 bytes; the sync warns).
+- Projects: prefer `AGENTS.md` as the instruction file, with a `CLAUDE.md` that starts with `@AGENTS.md`. Claude Code
+  reads AGENTS.md on its own only when no CLAUDE.md is present; the hook warns when a CLAUDE.md does not import it.
+
 ### Codex
 The same repo is a Codex plugin (`.codex-plugin/plugin.json`, marketplace in `.agents/plugins/marketplace.json`):
 ```bash
@@ -143,7 +165,7 @@ Per-project removal: delete the `context-kit:start … end` block from CLAUDE.md
 
 ## Development
 - `bash tests/test-session-start.sh`: hook and `ctx.sh` tests (activation, marker, every source, budgets, age,
-  Windows paths, UTF-8, garbage stdin, install/init/decline, private ledger, claims, journal, Codex text, Antigravity JSON,
+  Windows paths, UTF-8, garbage stdin, install/init/decline, private ledger, claims, journal, Codex text, Antigravity JSON, global rules,
   worktrees). They use temp homes and never touch your real config.
 - `claude plugin validate .`
 - Manual check after hook changes (cannot be automated in `-p` mode): in a test project, run `/compact` in an
