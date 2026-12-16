@@ -11,7 +11,7 @@ the project root (the workspace folder; not this skill's folder, not the shell's
 ## Budgets
 | File | Limit | When exceeded |
 |---|---|---|
-| context-kit block in CLAUDE.md (docs layout) | ~20 lines | Trim wording; details belong in the mapped files |
+| context-kit block in AGENTS.md / CLAUDE.md (docs layout) | ~20 lines | Trim wording; details belong in the mapped files |
 | `STATE.md` | 40 lines | Past-tense lines → `logs/<work>.md` |
 | `agents/<agent>.md` | 60 lines | Finished items' sections → `logs/<work>.md` |
 | `journal.md` | 300 lines | Older lines → `logs/journal-<YYYY>.md` |
@@ -28,7 +28,8 @@ the project root (the workspace folder; not this skill's folder, not the shell's
 4. **Contradictions:** the same fact stated differently in two places → one source; the other place links to it.
 5. **Tags and owners:** every shared-section line starts with `[<work name>]` or `[all]` matching an active item; every
    active item names its owner agent. Propose fixes for missing ones.
-6. **Map check** (docs layout): every path in the CLAUDE.md map exists.
+6. **Map check** (docs layout): every path in the AGENTS.md / CLAUDE.md map exists. If the project has AGENTS.md and a
+   CLAUDE.md without an `@AGENTS.md` line, report it (Claude Code then ignores AGENTS.md).
 7. **Move, don't delete.** Leave a one-line link where content was moved. Delete only with the user's approval.
 8. Show before/after line counts and the list of moves. Ask before any large move or split.
 
