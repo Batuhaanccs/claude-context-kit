@@ -205,6 +205,8 @@ grep -q RULE-C "$RH/.claude/AGENTS.md" && ok || bad "hook auto-sync"
 check "hook reports rules warning" "$OUT" "Global rules sync .*gemini/AGENTS.md"
 head -c 25000 /dev/zero | tr ' ' x > "$RH/.agents/AGENTS.md"
 check "oversize warned" "$(rctl rules sync)" "over 24,000 bytes"
+touch -d '+3 minutes' "$RH/.agents/AGENTS.md" 2>/dev/null; rctl rules sync >/dev/null
+check "unchanged content not reported as pending" "$(rctl rules status)" "claude: .*sync pending" absent
 rctl rules off >/dev/null; grep -q '^RULES_SYNC=0$' "$RC/config" && ok || bad "rules off"
 # Claude ignores AGENTS.md next to a CLAUDE.md that does not import it
 P=$(mkproj trap); echo "# rules" > "$P/AGENTS.md"; echo "# claude" > "$P/CLAUDE.md"
