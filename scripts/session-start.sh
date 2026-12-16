@@ -49,6 +49,16 @@ STALE_HOURS=$(conf STALE_HOURS 4)
 case "$STALE_HOURS" in ''|*[!0-9]*) STALE_HOURS=4 ;; esac
 ASK_NEW=$(conf ASK_NEW_PROJECTS 1)
 
+# --- global rules: regenerate each agent's copy when the source changed since the last sync (ctx.sh rules) ---
+RULES_NOTE=""
+if [ "$(conf RULES_SYNC "")" = 1 ] && [ -f "$SELF_DIR/ctx.sh" ]; then
+  RSRC=$(conf RULES_SRC ""); RSRC="${RSRC/#\~/$HOME}"; RSRC=$(to_unix "${RSRC:-$HOME/.agents/AGENTS.md}")
+  if [ -f "$RSRC" ] && { [ ! -f "$CONF_HOME/rules.state" ] || [ "$RSRC" -nt "$CONF_HOME/rules.state" ]; }; then
+    RULES_NOTE=$(bash "$SELF_DIR/ctx.sh" rules sync --quiet 2>&1 </dev/null | sed 's/^ctx: rules: //')
+    touch "$CONF_HOME/rules.state" 2>/dev/null
+  fi
+fi
+
 # --- hook input (JSON on stdin), parsed without jq ---
 INPUT=""
 [ -t 0 ] || INPUT=$(cat 2>/dev/null | tr -d '\r\n')
@@ -141,7 +151,7 @@ if [ -z "$LEDGER" ]; then
   [ -f "$CONF_HOME/declined" ] && grep -Fxq "$KEY" "$CONF_HOME/declined" 2>/dev/null && exit 0
   CTL="$CONF_HOME/scripts/ctx.sh"; [ -f "$CTL" ] || CTL="$SELF_DIR/ctx.sh"
   say "=== context-kit: not set up in this project ($ROOT) ==="
-  say "context-kit gives the agents working here (Claude Code, Antigravity, ...) a shared private ledger: handoff notes, who is working on what, what changed."
+  say "context-kit gives the agents working here (Claude Code, Codex, Antigravity, ...) a shared private ledger: handoff notes, who is working on what, what changed."
   say "Do not interrupt the user's request. At the end of your first reply, ask once in one line (in the user's language) whether to set it up here."
   say "Yes -> run the context-setup skill. No -> run: bash \"$CTL\" decline \"$ROOT\"   (never asked again for this folder)."
   emit
@@ -167,6 +177,15 @@ esac
 say "=== context-kit: $REL/STATE.md (shared handoff note, auto-injected; $LINES lines, last modified $AGE_DAYS day(s) ago) ==="
 say "$HOW"
 [ -n "$WORKTREE_NOTE" ] && say "$WORKTREE_NOTE"
+[ -n "$RULES_NOTE" ] && say "Global rules sync (tell the user): $RULES_NOTE"
+if [ -f "$ROOT/AGENTS.md" ]; then # Claude Code ignores AGENTS.md when a CLAUDE.md exists that does not import it
+  for c in CLAUDE.md .claude/CLAUDE.md; do
+    if [ -f "$ROOT/$c" ] && ! grep -Eq '^@(\./|\.\./)?AGENTS\.md' "$ROOT/$c"; then
+      say "WARNING: this project has AGENTS.md and a $c that does not import it, so Claude Code reads only $c. Tell the user; the fix is a first line \"@AGENTS.md\" in $c (or merging the two files)."
+      break
+    fi
+  done
+fi
 [ -n "$PRIV" ] && [ -n "$LEG" ] && say "WARNING: two context-kit ledgers exist ($CTX_DIR/ and docs/). Using $CTX_DIR/. Tell the user and ask which one is current; do not merge them on your own."
 if [ -f "$KIT_DIR/protocol/PROTOCOL.md" ]; then
   say ""
