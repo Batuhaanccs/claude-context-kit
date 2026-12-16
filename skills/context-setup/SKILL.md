@@ -37,6 +37,9 @@ If `~/.config/context-kit/config` does not exist:
   file is `AGENTS.md` if it exists, else `CLAUDE.md`. If both exist and CLAUDE.md has no `@AGENTS.md` line, Claude
   ignores AGENTS.md: report it and offer the fix (first line `@AGENTS.md` in CLAUDE.md, Claude-only rules below it).
   For a project with neither file, recommend `AGENTS.md` plus a CLAUDE.md containing just `@AGENTS.md`.
+  In a **team repo**, never rename or edit the team's file. The user's personal project rules go in the private folder
+  (`<name>/AGENTS.md`, imported for Claude by a git-excluded `CLAUDE.local.md` line `@<name>/AGENTS.md`); the hook
+  points the other agents at them.
 
 ## 2. Propose, then wait for approval
 Recommend a layout and show a short table of what will be created:
