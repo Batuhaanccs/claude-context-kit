@@ -170,5 +170,47 @@ rm -rf "$P/docs"
 git -C "$P" worktree add -q "$TMP/wt" -b side 2>/dev/null
 check "worktree uses main ledger" "$(run "$TMP/wt" startup)" "linked git worktree"
 
+# ---------- global rules (v0.5): own temp home and own config dir, never the real ones ----------
+RH="$TMP/rh"; RC="$TMP/ckr"; mkdir -p "$RH/.agents" "$RH/.claude" "$RH/.codex"   # no .gemini: not installed
+rctl() { env -u CODEX_HOME HOME="$RH" CONTEXT_KIT_HOME="$RC" GEMINI_HOME="$RH/.gemini" bash "$CTL" "$@" 2>&1; }
+rhook() { # rhook <project> -> hook stdout with the temp home
+  printf '{"session_id":"t","source":"startup"}' |
+    env -u CODEX_HOME HOME="$RH" CONTEXT_KIT_HOME="$RC" GEMINI_HOME="$RH/.gemini" CLAUDE_PROJECT_DIR="$1" bash "$HOOK"
+}
+rctl rules sync >/dev/null && bad "rules sync without a source should fail" || ok
+printf '# Rules\n- RULE-A\n' > "$RH/.agents/AGENTS.md"; printf '## Codex\n- CODEX-ONLY\n' > "$RH/.agents/codex.md"
+OUT=$(rctl rules sync)
+check "rules sync reports claude" "$OUT" "claude -> .*/.claude/AGENTS.md"
+head -n 1 "$RH/.claude/AGENTS.md" | grep -q 'context-kit:rules' && grep -q RULE-A "$RH/.claude/AGENTS.md" && ok || bad "claude copy generated"
+grep -q CODEX-ONLY "$RH/.codex/AGENTS.md" && ok || bad "codex copy gets codex.md"
+grep -q CODEX-ONLY "$RH/.claude/AGENTS.md" && bad "claude copy must not get codex.md" || ok
+[ ! -e "$RH/.gemini" ] && ok || bad "agent not installed -> no copy"
+grep -q '^RULES_SYNC=1$' "$RC/config" && ok || bad "rules sync turns auto-sync on"
+printf '# Rules\n- RULE-B\n' > "$RH/.agents/AGENTS.md"; rctl rules sync >/dev/null
+grep -q RULE-B "$RH/.codex/AGENTS.md" && ok || bad "source change propagates"
+echo "- HAND EDIT" >> "$RH/.codex/AGENTS.md"
+check "hand-edited copy not overwritten" "$(rctl rules sync)" "WARNING: .*/.codex/AGENTS.md was written or edited by hand"
+grep -q "HAND EDIT" "$RH/.codex/AGENTS.md" && ok || bad "hand edit kept"
+check "status shows hand edit" "$(rctl rules status)" "codex: .*EDITED BY HAND"
+rctl rules sync --force >/dev/null
+ls "$RH/.codex/" | grep -q 'AGENTS.md.bak-' && ok || bad "--force backs up"
+grep -q "HAND EDIT" "$RH/.codex/AGENTS.md" && bad "--force replaces" || ok
+mkdir -p "$RH/.gemini"; echo "HAND-WRITTEN" > "$RH/.gemini/AGENTS.md"
+check "pre-existing file not touched" "$(rctl rules sync)" "WARNING: .*/.gemini/AGENTS.md"
+grep -qx "HAND-WRITTEN" "$RH/.gemini/AGENTS.md" && ok || bad "pre-existing file kept"
+# Hook: re-syncs when the source is newer than the last sync, and tells the agent about warnings
+printf '# Rules\n- RULE-C\n' > "$RH/.agents/AGENTS.md"; touch -d '+2 minutes' "$RH/.agents/AGENTS.md" 2>/dev/null || touch -A 0200 "$RH/.agents/AGENTS.md"
+OUT=$(rhook "$(mkproj rules)")
+grep -q RULE-C "$RH/.claude/AGENTS.md" && ok || bad "hook auto-sync"
+check "hook reports rules warning" "$OUT" "Global rules sync .*gemini/AGENTS.md"
+head -c 25000 /dev/zero | tr ' ' x > "$RH/.agents/AGENTS.md"
+check "oversize warned" "$(rctl rules sync)" "over 24,000 bytes"
+rctl rules off >/dev/null; grep -q '^RULES_SYNC=0$' "$RC/config" && ok || bad "rules off"
+# Claude ignores AGENTS.md next to a CLAUDE.md that does not import it
+P=$(mkproj trap); echo "# rules" > "$P/AGENTS.md"; echo "# claude" > "$P/CLAUDE.md"
+check "AGENTS.md without import warned" "$(run "$P" startup)" "does not import it"
+printf '@AGENTS.md\n\n## Claude Code\n' > "$P/CLAUDE.md"
+check "AGENTS.md with import ok" "$(run "$P" startup)" "does not import it" absent
+
 echo "passed: $PASS, failed: $FAIL"
 [ $FAIL -eq 0 ]
