@@ -178,6 +178,45 @@ say "=== context-kit: $REL/STATE.md (shared handoff note, auto-injected; $LINES 
 say "$HOW"
 [ -n "$WORKTREE_NOTE" ] && say "$WORKTREE_NOTE"
 [ -n "$RULES_NOTE" ] && say "Global rules sync (tell the user): $RULES_NOTE"
+
+# --- instruction bridge: project files Claude Code loads by itself that other agents do not ---
+# Never edits them (in team repos they belong to the team). Points the agent at them instead; it reads them itself.
+if [ "$AGENT_NAME" != "claude" ]; then
+  BRIDGE=""
+  badd() { # badd <path relative to ROOT>: add once if it exists
+    [ -f "$ROOT/$1" ] || return 0
+    case " $BRIDGE " in *" $1 "*) return 0 ;; esac
+    BRIDGE="${BRIDGE:+$BRIDGE }$1"
+  }
+  bimports() { # bimports <file>: add the files it imports with "@path" lines (one level; relative to ROOT or ~)
+    local p base
+    base=$(dirname "$1")
+    sed -n 's/^@\([^[:space:]]*\).*/\1/p' "$ROOT/$1" 2>/dev/null | tr -d '\r' | while read -r p; do
+      case "$p" in "~/"*|/*|[A-Za-z]:*) continue ;; esac # home/absolute: the user's global rules ("rules sync")
+      p="${p#./}"; [ "$base" = "." ] || p="$base/$p"
+      [ -f "$ROOT/$p" ] && printf '%s\n' "$p"
+    done
+  }
+  NATIVE=0 # does this agent read the project's own instruction file natively?
+  [ -f "$ROOT/AGENTS.md" ] && NATIVE=1
+  [ "$AGENT_NAME" = "antigravity" ] && [ -f "$ROOT/GEMINI.md" ] && NATIVE=1
+  if [ "$NATIVE" = 0 ] && [ "$AGENT_NAME" = "codex" ] &&
+     grep -Eq '^[[:space:]]*project_doc_fallback_filenames[[:space:]]*=.*CLAUDE\.md' "$(to_unix "${CODEX_HOME:-$HOME/.codex}")/config.toml" 2>/dev/null; then
+    NATIVE=1 # Codex is configured to read CLAUDE.md itself (it does not expand its @imports)
+    for f in $(bimports CLAUDE.md); do badd "$f"; done
+  fi
+  if [ "$NATIVE" = 0 ]; then
+    for c in CLAUDE.md .claude/CLAUDE.md; do [ -f "$ROOT/$c" ] && { badd "$c"; for f in $(bimports "$c"); do badd "$f"; done; }; done
+  fi
+  # Personal, git-excluded instructions: CLAUDE.local.md (its own lines and its imports) and the private folder's own file.
+  if [ -f "$ROOT/CLAUDE.local.md" ]; then
+    grep -v '^@' "$ROOT/CLAUDE.local.md" | grep -q '[^[:space:]]' && badd CLAUDE.local.md
+    for f in $(bimports CLAUDE.local.md); do badd "$f"; done
+  fi
+  PTOP="${CTX_DIR%%/*}"
+  if [ -n "$PTOP" ]; then for c in AGENTS.md CLAUDE.md; do badd "$PTOP/$c"; done; fi
+  [ -n "$BRIDGE" ] && say "Project instructions that Claude Code loads automatically and you did not: $BRIDGE. They apply to you too: read them before changing files (they may point to more files to read)."
+fi
 if [ -f "$ROOT/AGENTS.md" ]; then # Claude Code ignores AGENTS.md when a CLAUDE.md exists that does not import it
   for c in CLAUDE.md .claude/CLAUDE.md; do
     if [ -f "$ROOT/$c" ] && ! grep -Eq '^@(\./|\.\./)?AGENTS\.md' "$ROOT/$c"; then
