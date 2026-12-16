@@ -6,7 +6,7 @@ HOOK="$(cd "$(dirname "$0")/.." && pwd)/scripts/session-start.sh"
 CTL="$(cd "$(dirname "$0")/.." && pwd)/scripts/ctx.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-export CONTEXT_KIT_HOME="$TMP/ck" GEMINI_HOME="$TMP/gem" XDG_CONFIG_HOME="$TMP/xdg"; unset CLAUDE_PROJECT_DIR
+export CONTEXT_KIT_HOME="$TMP/ck" GEMINI_HOME="$TMP/gem" XDG_CONFIG_HOME="$TMP/xdg" CODEX_HOME="$TMP/cxh"; unset CLAUDE_PROJECT_DIR
 PASS=0; FAIL=0
 
 run() { # run <project dir> <source> -> hook stdout
@@ -162,6 +162,27 @@ if command -v cygpath >/dev/null 2>&1; then
   WP=$(cygpath -w "$P"); check "codex windows cwd" "$(cxrun "${WP//\\/\\\\}")" "_tester/ctx/STATE.md"
 fi
 rm -rf "$P/sub"
+
+# Instruction bridge: other agents are pointed at files Claude Code loads by itself (never for Claude)
+printf '# team
+@docs-x.md
+' > "$P/CLAUDE.md"; echo "# imported" > "$P/docs-x.md"
+printf '@_tester/CLAUDE.md
+' > "$P/CLAUDE.local.md"; echo "# personal" > "$P/_tester/CLAUDE.md"
+OUT=$(cxrun "$P")
+check "bridge: codex gets team file" "$OUT" "did not: CLAUDE.md docs-x.md _tester/CLAUDE.md\."
+check "bridge: import-only CLAUDE.local.md not listed" "$OUT" "CLAUDE.local.md" absent
+check "bridge: antigravity too" "$(agrun "$P")" "did not: CLAUDE.md docs-x.md _tester/CLAUDE.md\."
+check "bridge: never for claude" "$(run "$P" startup)" "did not:" absent
+mkdir -p "$CODEX_HOME"; echo 'project_doc_fallback_filenames = ["CLAUDE.md"]' > "$CODEX_HOME/config.toml"
+check "bridge: codex fallback skips CLAUDE.md, keeps its imports" "$(cxrun "$P")" "did not: docs-x.md _tester/CLAUDE.md\."
+rm -f "$CODEX_HOME/config.toml"
+echo "# agents" > "$P/AGENTS.md"; echo "- local rule" >> "$P/CLAUDE.local.md"
+OUT=$(cxrun "$P")
+check "bridge: AGENTS.md project -> no team file" "$OUT" "did not: CLAUDE.md" absent
+check "bridge: CLAUDE.local.md with own lines listed" "$OUT" "did not: CLAUDE.local.md _tester/CLAUDE.md\."
+rm -f "$P/AGENTS.md" "$P/CLAUDE.md" "$P/docs-x.md" "$P/CLAUDE.local.md" "$P/_tester/CLAUDE.md"
+silent_bridge=$(cxrun "$P"); check "bridge: nothing to point at" "$silent_bridge" "did not:" absent
 
 # Two ledgers -> warning; linked worktree -> main worktree's ledger
 mkdir -p "$P/docs"; printf '# State\n<!-- context-kit -->\n' > "$P/docs/STATE.md"
