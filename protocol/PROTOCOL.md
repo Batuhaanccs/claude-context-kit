@@ -16,7 +16,8 @@ You are `{{AGENT}}`. The shared ledger is `{{LEDGER}}/` ({{LEDGER_NOTE}}).
    Scenes, prefabs and other hard-to-merge files belong to one claim at a time.
 Read-only work (answering questions, reading code) needs no claim.
 
-**While working:** list every file you change under your work item in your agent file ("Touched").
+**While working:** list every file you change under your work item in your agent file ("Touched"). In ledger files write
+paths with forward slashes (`a/b/c`): some tools turn a backslash sequence such as backslash-a (a BEL) into a control character.
 **Git actions need the user's request:** commit only when the user asks for it; never push, pull, merge, rebase, switch
 branches or open PRs unless the user asks in the current request. Claiming, handoff and the journal never imply a commit.
 **Committing:** stage only files on your Touched list, by explicit path (never `git add -A` / `git add .`).
