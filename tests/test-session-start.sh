@@ -184,6 +184,16 @@ check "bridge: CLAUDE.local.md with own lines listed" "$OUT" "did not: CLAUDE.lo
 rm -f "$P/AGENTS.md" "$P/CLAUDE.md" "$P/docs-x.md" "$P/CLAUDE.local.md" "$P/_tester/CLAUDE.md"
 silent_bridge=$(cxrun "$P"); check "bridge: nothing to point at" "$silent_bridge" "did not:" absent
 
+# Control characters in ledger files (a "" turned into BEL by some tool) never break the output
+printf -- '- [ctl] path _xabc done
+' >> "$L/STATE.md"
+OUT=$(agrun "$P")
+LC_ALL=C printf '%s' "$OUT" | LC_ALL=C grep -q "$(printf '[-]')" && bad "json has control chars" || ok
+check "control chars dropped, text kept" "$OUT" "path _xabc done"
+if [ -n "$PY" ]; then printf '%s' "$OUT" | "$PY" -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null && ok || bad "json with control chars parses"; fi
+LC_ALL=C printf '%s' "$(run "$P" startup)" | LC_ALL=C grep -q "$(printf '[-]')" && bad "text has control chars" || ok
+sed -i.bak '/^- \[ctl\]/d' "$L/STATE.md"
+
 # Two ledgers -> warning; linked worktree -> main worktree's ledger
 mkdir -p "$P/docs"; printf '# State\n<!-- context-kit -->\n' > "$P/docs/STATE.md"
 check "two ledgers warned" "$(run "$P" startup)" "two context-kit ledgers"
