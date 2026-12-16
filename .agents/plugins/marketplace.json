@@ -1,0 +1,20 @@
+{
+  "name": "context-kit",
+  "interface": {
+    "displayName": "context-kit"
+  },
+  "plugins": [
+    {
+      "name": "context-kit",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
