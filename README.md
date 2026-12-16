@@ -1,12 +1,12 @@
 # context-kit
 
-Cross-session and cross-agent memory for Claude Code projects, with Google Antigravity (and other agents) sharing the
+Cross-session and cross-agent memory for Claude Code, Codex and Google Antigravity (and other agents) sharing the
 same ledger. When the context fills up, the session ends, or you open a new
 session for a different purpose, Claude should not **forget** what was done, **misread** it, or **act on stale
 information**, and it should do this without bloating the context or turning docs into rigid recipes.
 
 Since 0.3 several agents can work on one project, one after another or in parallel, without overwriting each other:
-see [Multi-agent](#multi-agent-claude-code--antigravity).
+see [Multi-agent](#multi-agent-claude-code--codex--antigravity).
 
 It is inactive in any project without a context-kit ledger (`<private>/ctx/STATE.md` or `docs/STATE.md`) (the file must carry the `context-kit` marker
 comment that setup writes, so an unrelated `docs/STATE.md` in some repo is never injected). Installing it changes
@@ -58,18 +58,21 @@ STATE.md is an **index of active work items**, one bullet each. Lines in its sha
 assumptions, dropped attempts) are tagged `[<work name>]` or `[all]`. Parallel sessions working on different items
 touch only their own lines, and handoff re-reads the file from disk before editing, in case another session changed it.
 
-## Multi-agent (Claude Code + Antigravity)
+## Multi-agent (Claude Code + Codex + Antigravity)
 
 ```
 <project>/_you/ctx/          private ledger: in your global git exclude, never committed, invisible to teammates
   STATE.md                   active work index + Claims (who works on what right now) + Git-base
   agents/claude.md           each agent's handoff file: done / half-done / next / Touched files, per work item
+  agents/codex.md
   agents/antigravity.md
   journal.md                 append-only: time | agent#session | commit | what
   DECISIONS.md LESSONS.md plans/ logs/   (created when needed)
 ```
-- **One hook, every agent.** `scripts/session-start.sh` is Claude Code's plugin hook and, with `--agent antigravity`,
-  Antigravity's global `SessionStart` hook (`~/.gemini/config/hooks.json`, JSON `injectSteps` output). Both get the
+- **One hook, every agent.** `scripts/session-start.sh` is Claude Code's plugin hook, with `--agent codex` Codex's
+  plugin hook (`hooks/codex-hooks.json`, plain text output, project root from the hook's `cwd`), and with
+  `--agent antigravity` Antigravity's global `SessionStart` hook (`~/.gemini/config/hooks.json`, JSON `injectSteps`
+  output). All get the
   same protocol, STATE, their own handoff file, stale claims and, in git repos, the commits and uncommitted changes since
   the last handoff, with the agent that made each commit when the journal knows it.
 - **Claims** are advisory locks on paths and shared resources (`unity-editor`, `scene:X.unity`, `playmode`, ...). An agent
@@ -95,6 +98,17 @@ Antigravity installs the hook, the four skills (`~/.gemini/config/skills/`) and 
 `~/.gemini/GEMINI.md`. `--no-antigravity` skips the last part. Re-running is safe.
 
 Per project: `ctx.sh init` (private) or `ctx.sh init --docs`; `ctx.sh status` shows what is configured.
+
+### Codex
+The same repo is a Codex plugin (`.codex-plugin/plugin.json`, marketplace in `.agents/plugins/marketplace.json`):
+```bash
+codex plugin marketplace add <path or owner/repo of this repo>
+codex plugin add context-kit@context-kit
+```
+Codex copies the plugin to `~/.codex/plugins/cache/`, so after updating the repo run
+`codex plugin marketplace upgrade context-kit` (Git source) or remove and re-add the plugin (local source).
+Plugin hooks run only after you review and trust them once in Codex (`/hooks`). Codex reads `AGENTS.md`; to let it
+also read a project's `CLAUDE.md` block, add `project_doc_fallback_filenames = ["CLAUDE.md"]` to `~/.codex/config.toml`.
 
 ## Install
 
@@ -129,7 +143,7 @@ Per-project removal: delete the `context-kit:start … end` block from CLAUDE.md
 
 ## Development
 - `bash tests/test-session-start.sh`: hook and `ctx.sh` tests (activation, marker, every source, budgets, age,
-  Windows paths, UTF-8, garbage stdin, install/init/decline, private ledger, claims, journal, Antigravity JSON,
+  Windows paths, UTF-8, garbage stdin, install/init/decline, private ledger, claims, journal, Codex text, Antigravity JSON,
   worktrees). They use temp homes and never touch your real config.
 - `claude plugin validate .`
 - Manual check after hook changes (cannot be automated in `-p` mode): in a test project, run `/compact` in an

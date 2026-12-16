@@ -11,7 +11,7 @@ who changed what, and that your claim is released.
 The **ledger** is the folder named in the context-kit session-start message: `<private name>/ctx/` (e.g. `_batuhan/ctx/`)
 or `docs/` (older layout), relative to the project root (the workspace folder; not this skill's folder, not the shell's cwd).
 In a linked git worktree the message gives the main worktree's ledger path: use that.
-**You** are the agent id from that message (e.g. `claude#a1f3`, `antigravity#ec33`); your agent file is `agents/<agent name>.md`.
+**You** are the agent id from that message (e.g. `claude#a1f3`, `codex#3021`, `antigravity#ec33`); your agent file is `agents/<agent name>.md`.
 No ledger → offer the context-setup skill and stop.
 
 Write in the language the existing files use. Templates: the context-setup skill's `templates/` folder (sibling of this skill's
