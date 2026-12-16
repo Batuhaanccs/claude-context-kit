@@ -144,6 +144,25 @@ if [ -n "$PY" ]; then
   printf '%s' "$OUT" | "$PY" -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null && ok || bad "json parses"
 fi
 
+# Codex: plain text, cwd from the hook input (a subfolder resolves to the git top level), own agent file is codex's
+cxrun() { # cxrun <cwd> [source] -> Codex-style hook stdout (no CLAUDE_PROJECT_DIR)
+  printf '{"session_id":"01a27e81-b0d6-7003-965c-8588ab753021","transcript_path":null,"cwd":"%s","hook_event_name":"SessionStart","model":"m","source":"%s"}' \
+    "$1" "${2:-startup}" | (cd "$TMP" && bash "$HOOK" --agent codex)
+}
+printf '# Agent handoff: codex\n## API\n- Next: CXNOTE\n' > "$L/agents/codex.md"
+mkdir -p "$P/sub/dir"
+OUT=$(cxrun "$P/sub/dir")
+check "codex plain text" "$OUT" '^\{"injectSteps"' absent
+check "codex ledger from cwd" "$OUT" "_tester/ctx/STATE.md"
+check "codex agent id (random tail of UUIDv7)" "$OUT" "You are codex#3021"
+check "codex own agent file" "$OUT" "CXNOTE"
+check "codex other agents listed" "$OUT" "claude \(updated"
+check "codex compact guidance" "$(cxrun "$P" compact)" "summary is NEWER"
+if command -v cygpath >/dev/null 2>&1; then
+  WP=$(cygpath -w "$P"); check "codex windows cwd" "$(cxrun "${WP//\\/\\\\}")" "_tester/ctx/STATE.md"
+fi
+rm -rf "$P/sub"
+
 # Two ledgers -> warning; linked worktree -> main worktree's ledger
 mkdir -p "$P/docs"; printf '# State\n<!-- context-kit -->\n' > "$P/docs/STATE.md"
 check "two ledgers warned" "$(run "$P" startup)" "two context-kit ledgers"
