@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # context-kit SessionStart hook, shared by every agent.
 #   Claude Code (plugin hook):   session-start.sh                       -> plain text on stdout
+#   Codex (plugin hook):         session-start.sh --agent codex         -> plain text on stdout
 #   Antigravity (hooks.json):    session-start.sh --agent antigravity   -> {"injectSteps": [...]} JSON on stdout
 # Contract: never fails the session. Any problem -> print nothing and exit 0.
 # Only ledgers created by context-kit are injected: STATE.md must carry the "context-kit" marker in its first lines,
@@ -25,7 +26,7 @@ done
 AGENT_NAME=$(printf '%s' "$AGENT_NAME" | tr -cd 'A-Za-z0-9_-')
 [ -n "$AGENT_NAME" ] || AGENT_NAME="agent"
 if [ -z "$FORMAT" ]; then
-  if [ "$AGENT_NAME" = "claude" ]; then FORMAT="text"; else FORMAT="json"; fi
+  case "$AGENT_NAME" in claude|codex) FORMAT="text" ;; *) FORMAT="json" ;; esac
 fi
 
 SELF_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || exit 0
@@ -56,11 +57,21 @@ SOURCE=$(jfield source | tr -cd 'a-z')
 [ -n "$SOURCE" ] || SOURCE="startup"
 SID=$(jfield session_id); [ -n "$SID" ] || SID=$(jfield conversationId)
 TAG=$(printf '%s' "$SID" | tr -cd 'A-Za-z0-9' | cut -c1-4)
+# Codex session ids are time-ordered (UUIDv7): their first characters repeat for hours, so use the random tail.
+if [ "$AGENT_NAME" = "codex" ]; then
+  T=$(printf '%s' "$SID" | tr -cd 'A-Za-z0-9'); [ ${#T} -gt 4 ] && TAG=${T:$((${#T}-4))}
+fi
 AGENT="$AGENT_NAME"; [ -n "$TAG" ] && AGENT="$AGENT_NAME#$TAG"
 
 ROOT="${CLAUDE_PROJECT_DIR:-}"
 if [ -z "$ROOT" ]; then
   ROOT=$(printf '%s' "$INPUT" | sed -n 's/.*"workspacePaths"[[:space:]]*:[[:space:]]*\[[[:space:]]*"\([^"]*\)".*/\1/p' | sed 's/\\\\/\\/g')
+fi
+if [ -z "$ROOT" ]; then # Codex: session cwd from the hook input; its git top level when inside a repo
+  ROOT=$(jfield cwd | sed 's/\\\\/\\/g')
+  if [ -n "$ROOT" ]; then
+    TOP=$(git -C "$(to_unix "$ROOT")" rev-parse --show-toplevel 2>/dev/null) && [ -n "$TOP" ] && ROOT="$TOP"
+  fi
 fi
 [ -n "$ROOT" ] || ROOT="$PWD"
 ROOT=$(to_unix "$ROOT")
@@ -68,7 +79,7 @@ cd "$ROOT" 2>/dev/null || exit 0
 ROOT=$(pwd)
 
 # --- keep the shared copy used by other agents in sync with the installed plugin (Claude side only) ---
-if [ "$FORMAT" = "text" ] && [ -f "$CONF_HOME/VERSION" ] && [ "$KIT_DIR" != "$CONF_HOME" ] && [ -f "$KIT_DIR/.claude-plugin/plugin.json" ]; then
+if [ "$AGENT_NAME" = "claude" ] && [ -f "$CONF_HOME/VERSION" ] && [ "$KIT_DIR" != "$CONF_HOME" ] && [ -f "$KIT_DIR/.claude-plugin/plugin.json" ]; then
   KIT_VER=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$KIT_DIR/.claude-plugin/plugin.json" | head -n 1)
   if [ -n "$KIT_VER" ] && [ "$KIT_VER" != "$(tr -d '\r\n' < "$CONF_HOME/VERSION" 2>/dev/null)" ]; then
     bash "$SELF_DIR/ctx.sh" sync >/dev/null 2>&1 </dev/null
