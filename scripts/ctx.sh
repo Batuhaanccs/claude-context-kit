@@ -279,7 +279,7 @@ cmd_rules_sync() {
     if [ -f "$target" ]; then
       old=$(rules_sum "$target"); rec=$(rules_recorded "$target")
       if [ "$old" = "$new" ]; then
-        rules_record "$target" "$new"; status="unchanged"
+        rules_record "$target" "$new"; touch -r "$src" "$target"; status="unchanged"
       elif ! head -n 1 "$target" | grep -qF "$RULES_MARK" || [ "$old" != "$rec" ]; then
         if [ "$force" = 1 ]; then
           cp "$target" "$target.bak-$(date +%Y%m%d%H%M)"; status="replaced (backup: $(basename "$target").bak-*)"
