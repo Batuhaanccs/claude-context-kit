@@ -75,6 +75,10 @@ touch only their own lines, and handoff re-reads the file from disk before editi
   output). All get the
   same protocol, STATE, their own handoff file, stale claims and, in git repos, the commits and uncommitted changes since
   the last handoff, with the agent that made each commit when the journal knows it.
+- **Instruction bridge.** Claude Code loads `CLAUDE.md`, `CLAUDE.local.md` and their `@imports` by itself; Codex and
+  Antigravity do not. For them the hook lists the ones that exist (team `CLAUDE.md` unless the project has `AGENTS.md` or
+  Codex reads CLAUDE.md itself; personal `CLAUDE.local.md` imports and `<private>/AGENTS.md` or `CLAUDE.md`) and tells
+  the agent to read them. No project file is edited, so team repos can keep their CLAUDE.md.
 - **Claims** are advisory locks on paths and shared resources (`unity-editor`, `scene:X.unity`, `playmode`, ...). An agent
   that finds an overlap, or is not sure, asks the user instead of guessing. Claims older than `STALE_HOURS` are flagged;
   only the user decides to remove them.
